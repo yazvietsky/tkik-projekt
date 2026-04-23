@@ -71,86 +71,74 @@ EBNF
 
 ```
 grammar SinoC;
+start: program
 
-program: (struct_def | function_def | statement)+ ;
+program: (struct_def | function_def | statement)+
 
 // STRUKTURY
-struct_def: '结构' CNAME '{' struct_member+ '}' ';' ;
-struct_member: type_spec CNAME ('[' expr ']')? ';' ;
+struct_def: "结构" CNAME "{" struct_member+ "}" ";"
+struct_member: type_spec CNAME ["[" expr "]"] ";"
 
-type_spec: base_type '星'* ;
-base_type: '整数' | '结构' CNAME ;
+type_spec: base_type "星"*
+base_type: "整数" | "结构" CNAME
 
 // FUNKCJE
-function_def: '函数' type_spec? (CNAME | '主') '(' params? ')' '{' body '}' ;
-params: param (',' param)* ;
-param: type_spec CNAME ;
+function_def: "函数" [type_spec] (CNAME | "主") "(" [params] ")" "{" body "}"
+params: param ("," param)*
+param: type_spec CNAME
 
-body: statement+ ;
+body: statement+
 
-statement: var_decl ';'
-         | assignment ';'
+statement: var_decl ";"
+         | assignment ";"
          | if_stmt
          | while_stmt
-         | print_stmt ';'
-         | return_stmt ';'
-         | free_stmt ';'
-         | expr ';' // Pozwala na samodzielne wywołania funkcji, np. func();
-         ;
+         | print_stmt ";"
+         | return_stmt ";"
+         | free_stmt ";"
+         | expr ";"
 
-var_decl: '变量' type_spec CNAME ('[' expr ']')? ('是' expr)? ;
+var_decl: "变量" type_spec CNAME ["[" expr "]"] ["是" expr]
 
-assignment: l_value '是' expr ;
+assignment: unary_expr "是" expr
 
-l_value: '星' l_value               // Dereferencja: *x = ...
-       | l_value '[' expr ']'       // Indeks tablicy: tab[0] = ...
-       | l_value '的' CNAME         // Pole struktury: obj.pole = ...
-       | CNAME                      // Zwykła zmienna: x = ...
-       ;
+if_stmt: "如果" "(" expr ")" "{" body "}" ["否则" "{" body "}"]
+while_stmt: "当" "(" expr ")" "{" body "}"
+print_stmt: "打印" "(" expr ")"
+return_stmt: "返回" expr
+free_stmt: "释放" "(" expr ")"
 
-if_stmt: '如果' '(' expr ')' '{' body '}' ('否则' '{' body '}')? ;
-while_stmt: '当' '(' expr ')' '{' body '}' ;
-print_stmt: '打印' '(' expr ')' ;
-return_stmt: '返回' expr ;
-free_stmt: '释放' '(' expr ')' ; 
+// WYRAŻENIA LOGICZNE i MATEMATYCZNE
+expr: logical_or
 
-// WYRAŻENIA LOGICZNE
-expr: logical_or ;
+logical_or: logical_and ("或" logical_and)*
+logical_and: equality ("与" equality)*
 
-logical_or: logical_and ('或' logical_and)* ;
-logical_and: equality ('与' equality)* ;
+equality: relational (("等于" | "不等于") relational)*
+relational: add_expr (("大于" | "小于" | "大于等于" | "小于等于") add_expr)*
 
-equality: relational (('等于' | '不等于') relational)* ;
-relational: add_expr (('大于' | '小于' | '大于等于' | '小于等于') add_expr)* ;
+add_expr: mul_expr (("加" | "减") mul_expr)*
+mul_expr: unary_expr (("乘" | "除") unary_expr)*
 
-add_expr: mul_expr (('加' | '减') mul_expr)* ;
-mul_expr: unary_expr (('乘' | '除') unary_expr)* ;
-
-// Operatory jednoargumentowe
-unary_expr: '非' unary_expr         // !x
-          | '址' unary_expr         // &x
-          | '星' unary_expr         // *x
+unary_expr: "非" unary_expr         
+          | "址" unary_expr         
+          | "星" unary_expr         
           | postfix_expr
-          ;
 
-postfix_expr: primary_expr ( '[' expr ']' 
-                           | '的' CNAME 
-                           )* ;
+postfix_expr: primary_expr ( "[" expr "]" | "的" CNAME )*
 
 primary_expr: NUMBER 
             | CNAME 
-            | '(' expr ')' 
+            | "(" expr ")" 
             | chinese_digit 
             | alloc_expr 
             | func_call 
-            ;
 
-func_call: CNAME '(' args? ')' ;
-args: expr (',' expr)* ;
+func_call: CNAME "(" [args] ")"
+args: expr ("," expr)*
 
 // ALOKACJA PAMIĘCI
-// Wzorce: 分配(整数) -> malloc(sizeof(int)), 分配(整数, 十) -> malloc(sizeof(int) * 10)
-alloc_expr: '分配' '(' base_type (',' expr)? ')' ;
+alloc_expr: "分配" "(" base_type ["," expr] ")"
 
 chinese_digit: "零" -> d0
              | "一" -> d1
