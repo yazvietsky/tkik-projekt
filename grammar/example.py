@@ -3,11 +3,19 @@ from lark import Lark
 grammar = """
 start: program
 
-program: (function_def | statement)+
+program: (struct_def | function_def | statement)+
 
-function_def: "函数" [type] (CNAME | "主") "(" [params] ")" "{" body "}"
+// STRUKTURY
+struct_def: "结构" CNAME "{" struct_member+ "}" ";"
+struct_member: type_spec CNAME ["[" expr "]"] ";"
+
+type_spec: base_type "星"*
+base_type: "整数" | "结构" CNAME
+
+// FUNKCJE
+function_def: "函数" [type_spec] (CNAME | "主") "(" [params] ")" "{" body "}"
 params: param ("," param)*
-param: type CNAME
+param: type_spec CNAME
 
 body: statement+
 
@@ -17,25 +25,50 @@ statement: var_decl ";"
          | while_stmt
          | print_stmt ";"
          | return_stmt ";"
+         | free_stmt ";"
+         | expr ";"
 
-var_decl: "变量" type CNAME ["是" expr]
-assignment: CNAME "是" expr
-if_stmt: "如果" "(" condition ")" "{" body "}" ["否则" "{" body "}"]
-while_stmt: "当" "(" condition ")" "{" body "}"
+var_decl: "变量" type_spec CNAME ["[" expr "]"] ["是" expr]
+
+assignment: unary_expr "是" expr
+
+if_stmt: "如果" "(" expr ")" "{" body "}" ["否则" "{" body "}"]
+while_stmt: "当" "(" expr ")" "{" body "}"
 print_stmt: "打印" "(" expr ")"
 return_stmt: "返回" expr
+free_stmt: "释放" "(" expr ")"
 
-condition: expr comparison_op expr
-comparison_op: "等于" | "大于" | "小于"
+// WYRAŻENIA LOGICZNE i MATEMATYCZNE
+expr: logical_or
 
-expr: term (add_op term)*
-term: factor (mul_op factor)*
-factor: NUMBER | CNAME | "(" expr ")" | chinese_digit
+logical_or: logical_and ("或" logical_and)*
+logical_and: equality ("与" equality)*
 
-!type: "整数" -> int_type
+equality: relational (("等于" | "不等于") relational)*
+relational: add_expr (("大于" | "小于" | "大于等于" | "小于等于") add_expr)*
 
-add_op: "加" | "减"
-mul_op: "乘" | "除"
+add_expr: mul_expr (("加" | "减") mul_expr)*
+mul_expr: unary_expr (("乘" | "除") unary_expr)*
+
+unary_expr: "非" unary_expr         
+          | "址" unary_expr         
+          | "星" unary_expr         
+          | postfix_expr
+
+postfix_expr: primary_expr ( "[" expr "]" | "的" CNAME )*
+
+primary_expr: NUMBER 
+            | CNAME 
+            | "(" expr ")" 
+            | chinese_digit 
+            | alloc_expr 
+            | func_call 
+
+func_call: CNAME "(" [args] ")"
+args: expr ("," expr)*
+
+// ALOKACJA PAMIĘCI
+alloc_expr: "分配" "(" base_type ["," expr] ")"
 
 chinese_digit: "零" -> d0
              | "一" -> d1
@@ -48,6 +81,7 @@ chinese_digit: "零" -> d0
              | "八" -> d8
              | "九" -> d9
              | "十" -> d10
+
 %import common.CNAME
 %import common.NUMBER
 %import common.WS
@@ -57,9 +91,45 @@ chinese_digit: "零" -> d0
 parser = Lark(grammar, start='start', parser='lalr')
 
 kod_zrodlowy = """
-函数 f(整数 x, 整数 y) {
-    变量 整数 a 是 三 加 foo;
-    返回 a;
+结构 Punkt {
+    整数 x;
+    整数 y;
+};
+
+函数 整数 kwadrat(整数 a) {
+    返回 a 乘 a;
+}
+
+函数 整数 主() {
+    变量 整数 wynik 是 十 加 五 乘 二;
+
+    变量 结构 Punkt 星 wsk 是 分配(结构 Punkt);
+    wsk 的 x 是 零;
+    wsk 的 y 是 五;
+
+    变量 整数 tab[三];
+    变量 整数 i 是 零;
+
+    当 (i 小于 三) {
+        tab[i] 是 kwadrat(i);
+        打印(tab[i]);
+        i 是 i 加 一;
+    }
+
+    如果 (wynik 大于 十 与 零 等于 零) {
+        打印(wynik);
+    } 否则 {
+        打印(一);
+    }
+
+    变量 整数 星 ptr 是 分配(整数);
+    星 ptr 是 九;
+    打印(星 ptr);
+    
+    释放(ptr);
+    释放(wsk);
+
+    返回 零;
 }
 """
 
