@@ -54,46 +54,103 @@ Poniższa tabela przedstawia mapowanie kluczowych elementów języka SinoC na ic
 | PLUS      | 加 (jiā)            | Operator dodawania +             |
 | MINUS     | 减 (jiǎn)           | Operator odejmowania -           |
 | ASSIGN    | 是 (shì)            | Operator przypisania =           |
+| 结构         | jiégòu  | struct           | Słowo kluczowe definicji struktury                      |
+| 的           | de      | . (kropka)       | Operator dostępu do pola struktury |
+| 星           | xīng    | * (gwiazdka)     | Deklaracja wskaźnika (整数 星) oraz dereferencja (星 x). |
+| 址           | zhǐ     | & (ampersand)    | Operator pobrania adresu pamięci.                        |
+| [ ]          | -       | [ ]              | Klasyczne nawiasy dla tablic. |
+| 分配         | fēnpèi  | malloc()         | Alokacja pamięci.        |
+| 释放         | shìfàng | free()           | Zwalnianie pamięci.                                      |
+| 与           | yǔ      | &&               | Logiczne AND.                                            |
+| 或           | huò     | ||               | Logiczne OR.                                             |
+| 非           | fēi     | !                | Logiczne NOT.                                            |
+| 不等于       | bù děngyú | !=             | Operator nierówności.                                    |
 
 Gramatyka SinoC została zaprojektowana tak, aby zachować strukturę zbliżoną do języka C, ale z wykorzystaniem chińskiej symboliki.
 EBNF
 
 ```
-start: program
+grammar SinoC;
 
-program: (function_def | statement)+
+program: (struct_def | function_def | statement)+ ;
 
-function_def: "函数" [type] (CNAME | "主") "(" [params] ")" "{" body "}"
-params: param ("," param)*
-param: type CNAME
+// STRUKTURY
+struct_def: '结构' CNAME '{' struct_member+ '}' ';' ;
+struct_member: type_spec CNAME ('[' expr ']')? ';' ;
 
-body: statement+
+type_spec: base_type '星'* ;
+base_type: '整数' | '结构' CNAME ;
 
-statement: var_decl ";"
-         | assignment ";"
+// FUNKCJE
+function_def: '函数' type_spec? (CNAME | '主') '(' params? ')' '{' body '}' ;
+params: param (',' param)* ;
+param: type_spec CNAME ;
+
+body: statement+ ;
+
+statement: var_decl ';'
+         | assignment ';'
          | if_stmt
          | while_stmt
-         | print_stmt ";"
-         | return_stmt ";"
+         | print_stmt ';'
+         | return_stmt ';'
+         | free_stmt ';'
+         | expr ';' // Pozwala na samodzielne wywołania funkcji, np. func();
+         ;
 
-var_decl: "变量" type CNAME ["是" expr]
-assignment: CNAME "是" expr
-if_stmt: "如果" "(" condition ")" "{" body "}" ["否则" "{" body "}"]
-while_stmt: "当" "(" condition ")" "{" body "}"
-print_stmt: "打印" "(" expr ")"
-return_stmt: "返回" expr
+var_decl: '变量' type_spec CNAME ('[' expr ']')? ('是' expr)? ;
 
-condition: expr comparison_op expr
-comparison_op: "等于" | "大于" | "小于"
+assignment: l_value '是' expr ;
 
-expr: term (add_op term)*
-term: factor (mul_op factor)*
-factor: NUMBER | CNAME | "(" expr ")" | chinese_digit
+l_value: '星' l_value               // Dereferencja: *x = ...
+       | l_value '[' expr ']'       // Indeks tablicy: tab[0] = ...
+       | l_value '的' CNAME         // Pole struktury: obj.pole = ...
+       | CNAME                      // Zwykła zmienna: x = ...
+       ;
 
-!type: "整数" -> int_type
+if_stmt: '如果' '(' expr ')' '{' body '}' ('否则' '{' body '}')? ;
+while_stmt: '当' '(' expr ')' '{' body '}' ;
+print_stmt: '打印' '(' expr ')' ;
+return_stmt: '返回' expr ;
+free_stmt: '释放' '(' expr ')' ; 
 
-add_op: "加" | "减"
-mul_op: "乘" | "除"
+// WYRAŻENIA LOGICZNE
+expr: logical_or ;
+
+logical_or: logical_and ('或' logical_and)* ;
+logical_and: equality ('与' equality)* ;
+
+equality: relational (('等于' | '不等于') relational)* ;
+relational: add_expr (('大于' | '小于' | '大于等于' | '小于等于') add_expr)* ;
+
+add_expr: mul_expr (('加' | '减') mul_expr)* ;
+mul_expr: unary_expr (('乘' | '除') unary_expr)* ;
+
+// Operatory jednoargumentowe
+unary_expr: '非' unary_expr         // !x
+          | '址' unary_expr         // &x
+          | '星' unary_expr         // *x
+          | postfix_expr
+          ;
+
+postfix_expr: primary_expr ( '[' expr ']' 
+                           | '的' CNAME 
+                           )* ;
+
+primary_expr: NUMBER 
+            | CNAME 
+            | '(' expr ')' 
+            | chinese_digit 
+            | alloc_expr 
+            | func_call 
+            ;
+
+func_call: CNAME '(' args? ')' ;
+args: expr (',' expr)* ;
+
+// ALOKACJA PAMIĘCI
+// Wzorce: 分配(整数) -> malloc(sizeof(int)), 分配(整数, 十) -> malloc(sizeof(int) * 10)
+alloc_expr: '分配' '(' base_type (',' expr)? ')' ;
 
 chinese_digit: "零" -> d0
              | "一" -> d1
@@ -106,6 +163,13 @@ chinese_digit: "零" -> d0
              | "八" -> d8
              | "九" -> d9
              | "十" -> d10
+
+// LEKSER
+CNAME: [a-zA-Z_][a-zA-Z0-9_]* ;
+NUMBER: [0-9]+ ;
+WS: [ \t\r\n]+ -> skip ;
+
+
 %import common.CNAME
 %import common.NUMBER
 %import common.WS
