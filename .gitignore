@@ -1,1 +1,4 @@
-venv
+.venv
+generated/
+**/__pycache__
+out/
